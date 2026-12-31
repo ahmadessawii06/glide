@@ -51,6 +51,12 @@ input[type=checkbox]:checked::after{transform:translateX(18px);background:var(--
 .icon:hover{background:var(--s)}.icon:active{transform:scale(.92)}
 .icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
+.color{display:flex;align-items:center;gap:8px}
+.color input{height:34px;border:0;border-radius:11px;background:var(--s);box-shadow:inset 0 0 0 1px var(--line)}
+.color [type=text]{width:92px;padding:0 12px;font-weight:600;text-transform:uppercase;user-select:text}
+.color [type=color]{width:44px;padding:4px;cursor:pointer}
+.color ::-webkit-color-swatch-wrapper{padding:0}.color ::-webkit-color-swatch{border:0;border-radius:7px}
+
 /* the big window */
 .win{position:fixed;left:0;top:0;width:980px;height:640px;border-radius:26px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px var(--far),0 0 0 1px var(--line),inset 0 1px 0 var(--rim);display:grid;grid-template:52px 1fr/minmax(0,1fr) minmax(0,1.12fr);will-change:transform;transition:opacity .25s}
 .bar{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 8px 0 18px;touch-action:none}
@@ -129,7 +135,7 @@ input[type=checkbox]:checked::after{transform:translateX(18px);background:var(--
   <div class="page">
    <div class="s seg mats" data-pick="material" role="group" aria-label="Material"></div>
    <label class="s slide" data-slide="size"><b>Size</b><output></output><input type="range" min="50" max="300" step="5" aria-label="Size"></label>
-   <div class="s rows"><label class="row"><span>High contrast<small>Black and white, easy to see on anything</small></span><input type="checkbox" data-key="contrast"></label><label class="row" id="bendRow"><span>Bend what is behind<small>Real glass, uses a little more power</small></span><input type="checkbox" data-key="bend"></label><label class="row"><span>Breathe when still<small>A slow, tiny swell while the mouse rests</small></span><input type="checkbox" data-key="breathe"></label><label class="row"><span>Fade during videos<small>Comes back as soon as you move</small></span><input type="checkbox" data-key="video"></label></div>
+   <div class="s rows"><label class="row"><span>High contrast<small>Black and white, easy to see on anything</small></span><input type="checkbox" data-key="contrast"></label><div class="row" id="colorRow"><span>Colour<small>Type a code like #44FF44, or pick one</small></span><span class="color"><input type="text" id="hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Colour code"><input type="color" id="color" aria-label="Pick a colour"></span></div><label class="row" id="bendRow"><span>Bend what is behind<small>Real glass, uses a little more power</small></span><input type="checkbox" data-key="bend"></label><label class="row"><span>Breathe when still<small>A slow, tiny swell while the mouse rests</small></span><input type="checkbox" data-key="breathe"></label><label class="row"><span>Fade during videos<small>Comes back as soon as you move</small></span><input type="checkbox" data-key="video"></label></div>
   </div>
   <div class="page">
    <div class="s seg" data-pick="feel" role="group" aria-label="Feel"></div>
@@ -164,19 +170,27 @@ const BIG=location.pathname==='/window',$=i=>document.getElementById(i);
 (BIG?$('panel'):$('win')).remove();
 const all=(q,r=document)=>[...r.querySelectorAll(q)],P=$('panel'),say=(id,t)=>{const e=$(id);if(e&&e.textContent!==t)e.textContent=t};
 const send=m=>window.ipc?.postMessage(m);
-const st={running:1,startup:0,left:0,on:1,feel:1,material:0,size:100,stretch:1,tail:1,clicks:1,shake:1,sound:0,mic:1,caps:1,lang:1,copied:1,focus:25,bend:1,scroll:1,updates:1,share:0,strength:100,breathe:1,video:1,look:0,typing:1,contrast:0,dot:0,keys:1,key_glide:1,key_size:1,key_focus:1,key_mic:1,dark:+(document.documentElement.dataset.theme==='dark'),tab:0,version:''};
-const NAMES={material:['Glass','Metal','Ink','Clay'],feel:['Crisp','Smooth','Liquid'],mic:['Off','Muted','Always'],look:['Windows','Light','Dark'],share:['Screen','One window'],tab:['Cursor','Motion','Badges','App']};
+const st={running:1,startup:0,left:0,on:1,feel:1,material:0,size:100,stretch:1,tail:1,clicks:1,shake:1,sound:0,mic:1,caps:1,lang:1,copied:1,focus:25,bend:1,scroll:1,updates:1,share:0,strength:100,breathe:1,video:1,look:0,typing:1,contrast:0,dot:0,keys:1,key_glide:1,key_size:1,key_focus:1,key_mic:1,color:0x44ff44,dark:+(document.documentElement.dataset.theme==='dark'),tab:0,version:''};
+const NAMES={material:['Glass','Metal','Ink','Clay','Custom'],feel:['Crisp','Smooth','Liquid'],mic:['Off','Muted','Always'],look:['Windows','Light','Dark'],share:['Screen','One window'],tab:['Cursor','Motion','Badges','App']};
+/* custom clay is drawn here, in the shades that shape.rs mixes, so it follows the colour at once */
+const code=c=>'#'+c.toString(16).padStart(6,'0');
+const clay=c=>{const v=[c>>16,c>>8&255,c&255],m=(to,t)=>`rgb(${v.map(x=>Math.round(x+(to-x)*t))})`,deep=v[0]*.299+v[1]*.587+v[2]*.114<56.1,d='M3 0Q4.6 0 6 1.3L22 16.2Q25.6 20.2 20.6 20.7L14.2 21.2Q11.8 21.4 10.2 23.2L6 27.8Q2.2 31 1.6 26L0 3.4Q-.2 0 3 0Z';
+ return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8.56 -6.38 46.65 46.65"><defs><linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="23.2" y2="28.8"><stop stop-color="${m(255,.65)}"/><stop offset=".5" stop-color="${m(0,0)}"/><stop offset="1" stop-color="${m(0,.2)}"/></linearGradient><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="5.4" cy="6.2" r="8.9"><stop stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><clipPath id="c"><path d="${d}"/></clipPath></defs>${[[1.5,.12],[3,.09],[4.5,.05]].map(([y,a])=>`<path transform="translate(${y*.45} ${y*.9})" opacity="${a}" d="${d}"/>`).join('')}<path fill="url(#b)" d="${d}"/><path clip-path="url(#c)" fill="none" stroke="${m(0,.5)}" stroke-opacity=".12" stroke-width="5.4" d="${d}"/><path fill="url(#g)" stroke="${deep?m(255,.65):m(0,.55)}" stroke-width=".9" stroke-linejoin="round" d="${d}"/></svg>`)};
+const picture=n=>n==='Custom'?`<img class="custom" src="${clay(st.color)}" alt="">`:`<img src="/big-${n.toLowerCase()}.png" alt="">`;
+let painted=st.color;
 const BADGES=['mic','typing','caps','lang','copied'],used={},later={};
 let end=0;
 const put=(k,v)=>{st[k]=v;used[k]=performance.now();if(k==='look'&&v){st.dark=+(v===2);used.dark=used.look}
- if(k!=='tab'){clearTimeout(later[k]);later[k]=setTimeout(()=>send(k==='startup'?`startup ${v}`:`set ${k} ${v}`),k==='size'||k==='strength'?50:0)}sync()};
+ if(k!=='tab'){clearTimeout(later[k]);later[k]=setTimeout(()=>send(k==='startup'?`startup ${v}`:`set ${k} ${v}`),k==='size'||k==='strength'||k==='color'?50:0)}sync()};
 
-all('[data-pick]').forEach(b=>{const k=b.dataset.pick;b.style.setProperty('--n',NAMES[k].length);b.innerHTML='<i></i>'+NAMES[k].map(n=>`<button>${k==='material'?`<img src="/big-${n.toLowerCase()}.png" alt="">`:''}${n}</button>`).join('');all('button',b).forEach((x,i)=>x.onclick=()=>{if(k==='material')st.contrast=0;put(k,i)})});
+all('[data-pick]').forEach(b=>{const k=b.dataset.pick;b.style.setProperty('--n',NAMES[k].length);b.innerHTML='<i></i>'+NAMES[k].map(n=>`<button>${k==='material'?picture(n):''}${n}</button>`).join('');all('button',b).forEach((x,i)=>x.onclick=()=>{if(k==='material')st.contrast=0;put(k,i)})});
 all('[data-slide]').forEach(b=>b.querySelector('input').oninput=e=>put(b.dataset.slide,+e.target.value));
 all('[data-key]').forEach(e=>e.onchange=()=>put(e.dataset.key,+e.checked));
 all('[data-send]').forEach(e=>e.onclick=()=>send(e.dataset.send));
 all('[data-focus]').forEach(e=>e.onclick=()=>{used.left=performance.now();st.left=end?0:st.focus*6e4;aim();send('focus '+st.left/1000);sync()});
 all('[data-step]').forEach(e=>e.onclick=()=>put('focus',Math.min(180,Math.max(5,Math.round(st.focus/5)*5+ +e.dataset.step))));
+if(BIG){const h=$('hex'),read=short=>{let t=h.value.trim().replace(/^#/,'');if(short&&/^[0-9a-f]{3}$/i.test(t))t=t.replace(/./g,'$&$&');if(/^[0-9a-f]{6}$/i.test(t))put('color',parseInt(t,16))};
+ $('color').oninput=e=>put('color',parseInt(e.target.value.slice(1),16));h.oninput=()=>read(false);h.onchange=()=>{read(true);h.value=code(st.color)};h.onkeydown=e=>{if(e.key==='Enter')h.blur()}}
 if($('badges'))$('badges').onclick=()=>{const v=+!BADGES.some(k=>st[k]);BADGES.forEach(k=>put(k,v))};
 
 /* updates: the app sends the number of a newer version, or "failed" */
@@ -194,7 +208,9 @@ const sync=()=>{document.documentElement.dataset.theme=st.dark?'dark':'light';
  all('[data-slide]').forEach(b=>{const r=b.querySelector('input'),v=st[b.dataset.slide];if(+r.value!==v)r.value=v;b.style.setProperty('--v',(v-r.min)/(r.max-r.min));b.querySelector('output').textContent=v+'%'});
  all('[data-key]').forEach(e=>{const k=e.dataset.key;e.checked=k==='on'?!!(st.on&&st.running):!!st[k]});
  (P||$('win')).classList.toggle('off',!(st.on&&st.running));
- if(BIG){all('img',$('hero')).forEach((x,i)=>x.classList.toggle('on',i===(st.contrast?4:st.material)));all('.page').forEach((x,i)=>x.classList.toggle('on',i===st.tab));$('bendRow').hidden=st.material!==0||!!st.contrast;all('[data-key^=key_]').forEach(e=>e.closest('.row').hidden=!st.keys);
+ if(painted!==st.color){painted=st.color;all('.custom').forEach(i=>i.src=clay(painted))}
+ if(BIG){const c=code(st.color);$('colorRow').hidden=st.material!==4||!!st.contrast;if($('color').value!==c)$('color').value=c;if(document.activeElement!==$('hex'))$('hex').value=c;
+  all('img',$('hero')).forEach((x,i)=>x.classList.toggle('on',i===(st.contrast?NAMES.material.length:st.material)));all('.page').forEach((x,i)=>x.classList.toggle('on',i===st.tab));$('bendRow').hidden=st.material!==0||!!st.contrast;all('[data-key^=key_]').forEach(e=>e.closest('.row').hidden=!st.keys);
   say('shareSay',st.share?'Works in every app, but without the glide':'People see it glide, just like you do');say('micSay',st.mic===2?'Muted, or when you can be heard':'Muted in Windows or in a call');say('minutes',st.focus+' min');say('version','You have '+st.version)}
  else{const n=BADGES.filter(k=>st[k]).length;$('badges').setAttribute('aria-pressed',n>0);$('badges').querySelector('small').textContent=n===BADGES.length?'On':n?n+' of '+BADGES.length+' on':'Off'}
  clock()};
@@ -207,7 +223,7 @@ addEventListener('contextmenu',e=>e.preventDefault());
 let show=()=>{},shut=show;
 if(BIG){
  $('theme').onclick=()=>put('look',st.dark?1:2);
- $('hero').innerHTML=NAMES.material.map(n=>`<img src="/big-${n.toLowerCase()}.png" alt="">`).join('')+'<img src="/big-contrast.svg" alt="">';
+ $('hero').innerHTML=NAMES.material.map(picture).join('')+'<img src="/big-contrast.svg" alt="">';
  /* there is only ever one cursor to see: the big one melts into the real one when that moves in */
  const S=$('stage'),H=$('hero');
  S.onpointerenter=e=>{const b=S.getBoundingClientRect();H.style.transform=`translate(-50%,-50%) translate(${e.clientX-b.left-b.width/2}px,${e.clientY-b.top-b.height*.46}px) scale(.12)`;H.classList.add('away');$('hint').style.opacity=0};

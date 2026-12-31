@@ -31,8 +31,10 @@ pub const GLASS: usize = 0;
 pub const METAL: usize = 1;
 pub const INK: usize = 2;
 pub const CLAY: usize = 3;
+/// Clay in a colour of your own.
+pub const CUSTOM: usize = 4;
 /// Not a material to pick but a switch: black and white, as easy to see as it gets.
-pub const CONTRAST: usize = 4;
+pub const CONTRAST: usize = 5;
 
 /// Every outline has the same number of points, so blending them is just adding.
 const N: usize = 90;
@@ -60,8 +62,8 @@ const HAIR: &str = "-1.3 -1.3 L -1.3 -12 Q -1.3 -13.2 0 -13.2 Q 1.3 -13.2 1.3 -1
 const RESIZE: &str = "M -13 0 L -7.4 -5.6 Q -5.5 -7 -5.5 -4.6 L -5.5 -2 L 5.5 -2 L 5.5 -4.6 Q 5.5 -7 7.4 -5.6 L 13 0 L 7.4 5.6 Q 5.5 7 5.5 4.6 L 5.5 2 L -5.5 2 L -5.5 4.6 Q -5.5 7 -7.4 5.6 L -13 0";
 
 /// Loader character for each material: length, how much it breathes, thickness, speed.
-const FLOW: [(f32, f32, f32, f32); 5] =
-    [(1.5, 3.3, 4.3, 1.0), (3.0, 0.5, 3.6, 1.25), (1.8, 3.4, 4.9, 1.1), (1.3, 1.3, 5.6, 0.7), (2.4, 1.2, 4.4, 1.0)];
+const FLOW: [(f32, f32, f32, f32); 6] =
+    [(1.5, 3.3, 4.3, 1.0), (3.0, 0.5, 3.6, 1.25), (1.8, 3.4, 4.9, 1.1), (1.3, 1.3, 5.6, 0.7), (1.3, 1.3, 5.6, 0.7), (2.4, 1.2, 4.4, 1.0)];
 
 /// Radius of the magnifier.
 const LENS: f32 = 10.0;
@@ -170,6 +172,24 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     let t = t.clamp(0.0, 1.0);
     let m = |a: f32, b: f32| a + (b - a) * t;
     Color::from_rgba(m(a.red(), b.red()), m(a.green(), b.green()), m(a.blue(), b.blue()), m(a.alpha(), b.alpha())).unwrap_or(a)
+}
+
+/// The shades that clay of any one colour needs. ui/panel.html mixes the same ones for its picture.
+pub struct Shades {
+    pub light: Color,
+    pub body: Color,
+    pub shade: Color,
+    /// The outline and the signs: dark, or light on a colour too dark for that.
+    pub line: Color,
+    pub deep: bool,
+}
+
+pub fn shades(tint: u32) -> Shades {
+    let body = rgba((tint >> 16) as u8, (tint >> 8) as u8, tint as u8, 1.0);
+    let (black, white) = (rgba(0, 0, 0, 1.0), rgba(255, 255, 255, 1.0));
+    let deep = body.red() * 0.299 + body.green() * 0.587 + body.blue() * 0.114 < 0.22;
+    let line = if deep { mix(body, white, 0.65) } else { mix(body, black, 0.55) };
+    Shades { light: mix(body, white, 0.65), body, shade: mix(body, black, 0.2), line, deep }
 }
 
 pub fn gradient(from: (f32, f32), to: (f32, f32), stops: &[(f32, Color)]) -> Paint<'static> {
@@ -367,6 +387,8 @@ pub struct Artist {
 
 pub struct Look<'a> {
     pub material: usize,
+    /// The colour of the custom material, as 0xRRGGBB.
+    pub tint: u32,
     /// Pixels per design pixel, including the chosen cursor size.
     pub scale: f32,
     /// Seconds, drives the loader.
@@ -443,6 +465,7 @@ impl Artist {
             METAL => rgba(40, 48, 60, 1.0),
             INK => mix(rgba(255, 240, 236, 1.0), rgba(53, 9, 31, 1.0), t),
             CLAY => rgba(140, 46, 42, 1.0),
+            CUSTOM => shades(look.tint).line,
             CONTRAST => mix(rgba(255, 255, 255, 1.0), rgba(0, 0, 0, 1.0), t),
             _ => mix(rgba(22, 22, 26, 1.0), rgba(255, 255, 255, 1.0), t),
         };
@@ -531,13 +554,21 @@ impl Artist {
                 let line = mix(rgba(255, 255, 255, 0.85), rgba(53, 9, 31, 0.8), t);
                 out.stroke_path(&path, &solid(line), &stroke(1.0), id, None);
             }
-            CLAY => {
+            CLAY | CUSTOM => {
                 let c = |r, g, b| rgba(r, g, b, 1.0);
-                let body = [(0.0, c(255, 226, 207)), (0.5, c(247, 166, 140)), (1.0, c(212, 104, 95))];
+                let ([light, middle, dark], dent, line) = if look.material == CUSTOM {
+                    let s = shades(look.tint);
+                    ([s.light, s.body, s.shade], mix(s.body, c(0, 0, 0), 0.5), s.line)
+                } else {
+                    ([c(255, 226, 207), c(247, 166, 140), c(212, 104, 95)], c(150, 50, 45), c(168, 69, 63))
+                };
+                let mut dent = dent;
+                dent.set_alpha(0.12);
+                let body = [(0.0, light), (0.5, middle), (1.0, dark)];
                 out.fill_path(&path, &gradient(tl, br, &body), FillRule::Winding, id, None);
-                out.stroke_path(&path, &solid(rgba(150, 50, 45, 0.12)), &stroke(6.0), id, Some(&inside));
+                out.stroke_path(&path, &solid(dent), &stroke(6.0), id, Some(&inside));
                 out.fill_path(&path, &shine(10.0, 0.4), FillRule::Winding, id, None);
-                out.stroke_path(&path, &solid(rgba(168, 69, 63, 1.0)), &stroke(1.0), id, None);
+                out.stroke_path(&path, &solid(line), &stroke(1.0), id, None);
             }
             CONTRAST => {
                 let (black, white) = (rgba(0, 0, 0, 1.0), rgba(255, 255, 255, 1.0));
@@ -584,7 +615,7 @@ mod tests {
     use crate::glide::Spring;
 
     fn look(material: usize, scale: f32) -> Look<'static> {
-        Look { material, scale, time: 1.2, behind: None, corner: (0.0, 0.0) }
+        Look { material, tint: 0x44FF44, scale, time: 1.2, behind: None, corner: (0.0, 0.0) }
     }
 
     /// Clicks land where the tip is, so the tip must not drift as the cursor grows.
@@ -617,6 +648,24 @@ mod tests {
         assert!(near.0 > 0.4 && near.1.abs() < 0.01, "{near:?}");
     }
 
+    #[test]
+    fn custom_clay_has_the_chosen_colour_and_its_signs_always_show() {
+        let light = |c: Color| c.red() * 0.299 + c.green() * 0.587 + c.blue() * 0.114;
+        let mut artist = Artist::new();
+        for tint in [0x44FF44, 0x000000, 0xFFFFFF, 0xFF0000, 0x0000FF, 0x800080, 0x808080] {
+            let s = shades(tint);
+            assert!((light(s.line) - light(s.body)).abs() > 0.15, "the line is lost on {tint:06X}");
+            let mut g = Glide::new(0.0, 0.0);
+            g.blend = [Spring::default(); SHAPES];
+            g.blend[ARROW].x = 1.0;
+            let mut p = Pixmap::new(300, 300).unwrap();
+            artist.draw(&mut p.as_mut(), &g, (130.0, 130.0), &Look { tint, ..look(CUSTOM, 2.0) });
+            let near = |a: u8, shift: u32| a.abs_diff((tint >> shift) as u8) < 12;
+            let same = p.pixels().iter().filter(|c| c.alpha() == 255 && near(c.red(), 16) && near(c.green(), 8) && near(c.blue(), 0));
+            assert!(same.count() > 50, "there is hardly any {tint:06X} in it");
+        }
+    }
+
     /// Every shape in every material, on light, dark and a busy picture that glass must bend.
     /// Writes target/shapes.png to look at.
     #[test]
@@ -624,7 +673,7 @@ mod tests {
         let scale = 2.0;
         let px = (SIZE * scale) as u32;
         let o = ORIGIN * scale;
-        let mut sheet = Pixmap::new(px * SHAPES as u32, px * 8).unwrap();
+        let mut sheet = Pixmap::new(px * SHAPES as u32, px * 9).unwrap();
         let mut behind = Behind { x: 0, y: 0, w: px as i32, h: px as i32, px: vec![] };
         behind.px = (0..px * px)
             .map(|i| {
@@ -639,8 +688,8 @@ mod tests {
             })
             .collect();
         let mut artist = Artist::new();
-        for row in 0..8u32 {
-            let material = [GLASS, GLASS, GLASS, METAL, INK, CLAY, CONTRAST, CONTRAST][row as usize];
+        for row in 0..9u32 {
+            let material = [GLASS, GLASS, GLASS, METAL, INK, CLAY, CONTRAST, CONTRAST, CUSTOM][row as usize];
             let dark = matches!(row, 1 | 7);
             for s in 0..SHAPES {
                 let mut g = Glide::new(0.0, 0.0);

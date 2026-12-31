@@ -241,7 +241,7 @@ fn language() -> String {
 /// A short tick with the character of the material, as a WAV file in memory.
 fn tick(material: usize) -> Vec<u8> {
     const RATE: u32 = 44100;
-    let (pitch, len) = [(900.0, 0.06), (1700.0, 0.12), (520.0, 0.06), (260.0, 0.06f32), (900.0, 0.06)][material];
+    let (pitch, len) = [(900.0, 0.06), (1700.0, 0.12), (520.0, 0.06), (260.0, 0.06f32), (260.0, 0.06), (900.0, 0.06)][material];
     let mut turn = 0.0f32;
     let samples: Vec<u8> = (0..(len * 1.2 * RATE as f32) as u32)
         .flat_map(|i| {
@@ -265,8 +265,8 @@ fn tick(material: usize) -> Vec<u8> {
 }
 
 pub fn click(material: usize) {
-    static SOUNDS: OnceLock<[Vec<u8>; 5]> = OnceLock::new();
-    let wav = &SOUNDS.get_or_init(|| [0, 1, 2, 3, 4].map(tick))[material];
+    static SOUNDS: OnceLock<[Vec<u8>; 6]> = OnceLock::new();
+    let wav = &SOUNDS.get_or_init(|| [0, 1, 2, 3, 4, 5].map(tick))[material];
     unsafe { PlaySoundW(wav.as_ptr() as _, null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
 }
 
@@ -488,7 +488,7 @@ mod tests {
 
     #[test]
     fn the_sounds_are_valid_and_quiet() {
-        for m in 0..5 {
+        for m in 0..6 {
             let wav = tick(m);
             assert_eq!(wav.len(), 44 + u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize);
             let loudest = wav[44..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max().unwrap();

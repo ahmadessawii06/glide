@@ -354,6 +354,7 @@ unsafe fn run() {
                 }
             }
             let material = if is(settings::CONTRAST) { CONTRAST } else { get(settings::MATERIAL) as usize };
+            let tint = get(settings::COLOR);
             let bend_wanted = material == GLASS && is(settings::BEND);
             let still = is(settings::SHARE);
             // recordings see us, screenshots do not. Nor do recordings when a picture stands in or the glass
@@ -385,7 +386,7 @@ unsafe fn run() {
             let stand_in = place == Place::Above && is(settings::ON) && !asked;
             // not while sharing: the menu would stay in the picture afterwards
             let menu_bend = stand_in && bend_wanted && !still;
-            let costume = (still || stand_in).then(|| (material, get(settings::SIZE), scale.to_bits(), dark, menu_bend));
+            let costume = (still || stand_in).then(|| (material, tint, get(settings::SIZE), scale.to_bits(), dark, menu_bend));
             if (shape.is_some() || stand_in) && worn != Some(costume) {
                 for (_, shape, id) in known {
                     SetSystemCursor(costume.map_or_else(|| blank(), |_| picture(&mut artist, shape, material, scale, dark)), id);
@@ -479,6 +480,7 @@ unsafe fn run() {
                 size.to_bits(),
                 scale.to_bits(),
                 material,
+                tint,
                 dark,
                 secs,
                 parts.clone(),
@@ -560,7 +562,7 @@ unsafe fn run() {
             tag.step(&input, dt);
 
             let behind = bend.then_some(&*behind);
-            let scene = |r: &fx::Rect| Scene { material, tone: g.tone.x as f32, u: scale, c, behind, corner: (r.x, r.y) };
+            let scene = |r: &fx::Rect| Scene { material, tint, tone: g.tone.x as f32, u: scale, c, behind, corner: (r.x, r.y) };
             // breathing only moves the cursor itself
             if !resting {
                 match effects.bounds(scale) {
@@ -576,7 +578,7 @@ unsafe fn run() {
             let room = (g.size.x as f32 * 4.0).ceil() / 4.0 * scale;
             let px = (SIZE * room).ceil() as i32;
             let corner = ((g.x.x as f32 - ORIGIN * room).floor(), (g.y.x as f32 - ORIGIN * room).floor());
-            let look = Look { material, scale: c * (1.0 + swell as f32), time: now as f32, behind, corner };
+            let look = Look { material, tint, scale: c * (1.0 + swell as f32), time: now as f32, behind, corner };
             cursor.paint(corner.0 as i32, corner.1 as i32, px, px, |p| {
                 artist.draw(p, &g, (g.x.x as f32 - corner.0, g.y.x as f32 - corner.1), &look)
             });
@@ -720,7 +722,7 @@ fn sketch(artist: &mut Artist, shape: usize, material: usize, mut c: f32, dark: 
         let px = hot + (40.0 * c).ceil() as u32;
         let mut pic = Pixmap::new(px, px).unwrap();
         let corner = under.map_or((0.0, 0.0), |(_, at)| ((at.x - hot as i32) as f32, (at.y - hot as i32) as f32));
-        let look = Look { material, scale: c, time: 1.2, behind: under.map(|u| u.0), corner };
+        let look = Look { material, tint: get(settings::COLOR), scale: c, time: 1.2, behind: under.map(|u| u.0), corner };
         artist.draw(&mut pic.as_mut(), &g, (hot as f32, hot as f32), &look);
         let drawn = pic.pixels().iter().enumerate().filter(|(_, p)| p.alpha() > 24).map(|(i, _)| (i as u32 % px, i as u32 / px));
         let (x, y, x1, y1) = drawn.fold((hot, hot, hot, hot), |b, (x, y)| (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y)));
@@ -782,7 +784,7 @@ unsafe fn menu(hwnd: HWND) {
         let focus = if FOCUS_END.load(Relaxed) == 0 { "Start focus time" } else { "Stop focus time" };
         AppendMenuW(m, 0, FOCUS_ITEM, label(focus, 4, "Ctrl+Alt+F").as_ptr());
         line(m);
-        for (i, name) in [w!("Glass"), w!("Metal"), w!("Ink"), w!("Clay")].into_iter().enumerate() {
+        for (i, name) in [w!("Glass"), w!("Metal"), w!("Ink"), w!("Clay"), w!("Custom")].into_iter().enumerate() {
             AppendMenuW(m, tick(!is(settings::CONTRAST) && get(settings::MATERIAL) as usize == i), MATERIAL + i, name);
         }
         AppendMenuW(m, tick(is(settings::CONTRAST)), CONTRAST_ITEM, w!("High contrast"));

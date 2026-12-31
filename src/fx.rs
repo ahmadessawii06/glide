@@ -2,7 +2,7 @@
 //! All of it takes its look from the chosen material. Positions are in screen pixels.
 
 use crate::glide::{Spring, substeps};
-use crate::shape::{Behind, CLAY, CONTRAST, GLASS, INK, METAL, glass, gradient, mix, rgba, solid};
+use crate::shape::{Behind, CLAY, CONTRAST, CUSTOM, GLASS, INK, METAL, glass, gradient, mix, rgba, shades, solid};
 use crate::text::Font;
 use std::f32::consts::TAU;
 use tiny_skia::*;
@@ -27,7 +27,7 @@ fn hex(c: u32, a: f32) -> Color {
 }
 
 /// `t` is 1 over dark things and 0 over light ones.
-fn skin(material: usize, t: f32) -> Skin {
+fn skin(material: usize, tint: u32, t: f32) -> Skin {
     let dark = t > 0.5;
     let pick = |a: u32, b: u32| hex(if dark { a } else { b }, 1.0);
     let all = |c: &[u32]| c.iter().map(|&c| hex(c, 1.0)).collect::<Vec<_>>();
@@ -69,6 +69,28 @@ fn skin(material: usize, t: f32) -> Skin {
             shine: 0.3,
             wave: 0.5,
         },
+        CUSTOM => {
+            let s = shades(tint);
+            let (black, white) = (hex(0x000000, 1.0), hex(0xFFFFFF, 1.0));
+            let pale = |t: f32| mix(s.body, white, t);
+            let text = mix(s.body, black, 0.8);
+            Skin {
+                accent: match (dark, s.deep) {
+                    (true, true) => s.light,
+                    (true, false) => s.body,
+                    _ => s.shade,
+                },
+                badge: vec![pale(0.8), pale(0.6)],
+                text,
+                mic: hex(0x8F1A1A, 1.0),
+                orb: [pale(0.85), pale(0.72)],
+                liquid: [pale(0.2), s.shade],
+                digits: [text, if s.deep { white } else { text }],
+                rim: s.shade,
+                shine: 0.3,
+                wave: 0.5,
+            }
+        }
         CONTRAST => Skin {
             accent: pick(0xFFFFFF, 0x000000),
             badge: vec![pick(0xFFFFFF, 0x000000)],
@@ -204,6 +226,8 @@ fn body(out: &mut PixmapMut, b: &Body, s: &Scene) -> Option<Mask> {
 /// What the drawing needs to know about its surroundings.
 pub struct Scene<'a> {
     pub material: usize,
+    /// The colour of the custom material, as 0xRRGGBB.
+    pub tint: u32,
     pub tone: f32,
     /// Pixels per design pixel for badges and effects.
     pub u: f32,
@@ -399,7 +423,7 @@ impl Tag {
     }
 
     pub fn draw(&self, out: &mut PixmapMut, s: &Scene) {
-        let k = skin(s.material, s.tone);
+        let k = skin(s.material, s.tint, s.tone);
         let l = self.layout(s.u, s.c);
         let at = |x: f32, y: f32| (x - s.corner.0, y - s.corner.1);
         let from = at(l.from.0, l.from.1);
@@ -418,7 +442,7 @@ impl Tag {
         let g = self.orb.x.max(0.0) as f32;
         let ((x, y, r), u) = (o, s.u);
         pour(out, (from.0, from.1, 7.0 * (1.0 - g) * u), (x, y, r * 0.9), 8.0 * (1.0 - g / 0.7) * u, k.orb[0], u);
-        let width = if s.material == CLAY { 1.6 } else { 1.0 };
+        let width = if matches!(s.material, CLAY | CUSTOM) { 1.6 } else { 1.0 };
         let b = Body { x: x - r, y, w: 2.0 * r, r, upright: false, colors: &k.orb, rim: k.rim, rim_width: 0.0 };
         let Some(inside) = body(out, &b, s) else { return };
 
@@ -476,7 +500,7 @@ impl Tag {
     fn badge(&self, out: &mut PixmapMut, k: &Skin, s: &Scene, from: (f32, f32), d: (f32, f32, f32), pill: (f32, f32)) {
         let (p, u) = (self.pop.x.max(0.0) as f32, s.u);
         pour(out, (from.0, from.1, 7.0 * (1.0 - p) * u), (d.0, d.1, d.2 * 0.9), 8.0 * (1.0 - p / 0.66) * u, k.badge[0], u);
-        let rim_width = [1.0, 1.0, 0.0, 1.5, 0.0][s.material];
+        let rim_width = [1.0, 1.0, 0.0, 1.5, 1.5, 0.0][s.material];
         let Some(inside) =
             body(out, &Body { x: pill.0, y: d.1, w: pill.1, r: d.2, upright: false, colors: &k.badge, rim: k.rim, rim_width }, s)
         else {
@@ -629,7 +653,7 @@ impl Effects {
         }
         let (x, y) = (self.scroll.x as f32 - s.corner.0, self.scroll.y as f32 - s.corner.1);
         let (r, tall) = (5.5 * u * show, 30.0 * u * show);
-        let rim_width = [0.9, 0.9, 0.0, 1.2, 0.0][s.material];
+        let rim_width = [0.9, 0.9, 0.0, 1.2, 1.2, 0.0][s.material];
         let tube = Body { x: y - tall / 2.0, y: x, w: tall, r, upright: true, colors: &k.badge, rim: k.rim, rim_width };
         let Some(inside) = body(out, &tube, s) else { return };
         let bead = self.scroll.bead;
@@ -637,13 +661,13 @@ impl Effects {
         let long = 3.2 * u * show * (1.0 + (bead.v.abs() as f32 * 0.07).min(0.9));
         let at = y + bead.x.clamp(-1.1, 1.1) as f32 * (tall / 2.0 - 5.5 * u * show);
         let wide = 3.2 * u * show;
-        let color = if matches!(s.material, GLASS | CLAY) { k.liquid[1] } else { k.text };
+        let color = if matches!(s.material, GLASS | CLAY | CUSTOM) { k.liquid[1] } else { k.text };
         let oval = tiny_skia::Rect::from_xywh(x - wide, at - long, wide * 2.0, long * 2.0).and_then(PathBuilder::from_oval);
         fill(out, oval, &solid(color), Some(&inside));
     }
 
     pub fn draw(&self, out: &mut PixmapMut, s: &Scene, now: f64) {
-        let k = skin(s.material, s.tone);
+        let k = skin(s.material, s.tint, s.tone);
         let u = s.u;
         let at = |x: f64, y: f64| (x as f32 - s.corner.0, y as f32 - s.corner.1);
         let n = self.trail.len();
@@ -687,10 +711,11 @@ impl Effects {
                     ring(out, x, y, (3.0 + 17.0 * e) * u, u, faded(k.accent, f * 0.7));
                 }
                 (_, INK) => spray(out, 7, 0.9, 14, 17, 2.0, k.accent),
-                (_, CLAY) => {
+                (_, CLAY | CUSTOM) => {
+                    let puff = if s.material == CLAY { hex(0xF7A68C, 1.0) } else { k.accent };
                     for i in 0..6 {
                         let (a, d) = (r.turn + i as f32 * 1.05, (8.0 + 18.0 * e) * u);
-                        disc(out, x + a.cos() * d, y + a.sin() * d, (3.0 + 6.0 * e) * u, faded(hex(0xF7A68C, 1.0), 0.55 * f));
+                        disc(out, x + a.cos() * d, y + a.sin() * d, (3.0 + 6.0 * e) * u, faded(puff, 0.55 * f));
                     }
                 }
                 _ => {
@@ -715,15 +740,15 @@ mod tests {
     use super::*;
 
     fn scene(material: usize, tone: f32, corner: (f32, f32)) -> Scene<'static> {
-        Scene { material, tone, u: 1.0, c: 1.0, behind: None, corner }
+        Scene { material, tint: 0x44FF44, tone, u: 1.0, c: 1.0, behind: None, corner }
     }
 
     /// Nothing may be drawn outside the area it says it covers, at any moment of its animation.
     /// Writes target/fx.png to look at.
     #[test]
     fn badges_and_effects_stay_inside_their_bounds() {
-        let mut sheet = Pixmap::new(330 * 5, 150 * 8).unwrap();
-        for m in 0..5 {
+        let mut sheet = Pixmap::new(330 * 6, 150 * 8).unwrap();
+        for m in 0..6 {
             for (row, dark) in [false, true, false, true, false, true, false, true].into_iter().enumerate() {
                 let mut tag = Tag::new(100.0, 60.0);
                 let mut fx = Effects::default();

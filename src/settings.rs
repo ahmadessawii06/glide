@@ -6,10 +6,10 @@ use windows_sys::Win32::System::Registry::*;
 use windows_sys::core::w;
 
 /// name, default, lowest, highest
-pub const KEYS: [(&str, u32, u32, u32); 30] = [
+pub const KEYS: [(&str, u32, u32, u32); 31] = [
     ("on", 1, 0, 1),
     ("feel", 1, 0, 2),
-    ("material", 0, 0, 3),
+    ("material", 0, 0, 4),
     ("size", 100, 50, 300),
     ("stretch", 1, 0, 1),
     ("tail", 1, 0, 1),
@@ -37,6 +37,7 @@ pub const KEYS: [(&str, u32, u32, u32); 30] = [
     ("key_size", 1, 0, 1),
     ("key_focus", 1, 0, 1),
     ("key_mic", 1, 0, 1),
+    ("color", 0x44FF44, 0, 0xFFFFFF),
 ];
 pub const ON: usize = 0;
 pub const FEEL: usize = 1;
@@ -77,6 +78,8 @@ pub const KEY_GLIDE: usize = 26;
 pub const KEY_SIZE: usize = 27;
 pub const KEY_FOCUS: usize = 28;
 pub const KEY_MIC: usize = 29;
+/// What the custom material is made of, as 0xRRGGBB.
+pub const COLOR: usize = 30;
 
 pub type Values = [u32; KEYS.len()];
 
@@ -165,8 +168,8 @@ mod tests {
         let d = KEYS.map(|k| k.1);
         assert_eq!(parse("", d), d);
         assert_eq!(parse("size what\nsize\n\u{0}\u{1} 9\nmaterial -3", d), d);
-        let v = parse("size 99999\nmaterial 7\nfeel 2\nunknown 4", d);
-        assert_eq!((v[SIZE], v[MATERIAL], v[FEEL], v[TAIL]), (300, 3, 2, 1));
+        let v = parse("size 99999\nmaterial 7\nfeel 2\nunknown 4\ncolor 99999999", d);
+        assert_eq!((v[SIZE], v[MATERIAL], v[FEEL], v[TAIL], v[COLOR]), (300, 4, 2, 1, 0xFFFFFF));
         let old = parse("2 150", d);
         assert_eq!((old[FEEL], old[SIZE]), (2, 150));
     }

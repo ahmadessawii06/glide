@@ -48,9 +48,15 @@ pub struct Feel {
 /// Crisp, Smooth, Liquid: speed, damping, eagerness, wobble. These numbers are the feel; tune them here.
 const FEELS: [(f64, f64, f64, f64); 3] = [(9.0, 1.0, 0.4, 0.8), (4.6, 0.78, 0.55, 0.42), (2.9, 0.52, 0.4, 0.13)];
 
-/// Glass, Metal, Ink, Clay, high contrast: speed, damping, stretch, and how far a click squashes it.
-const WEIGHT: [(f64, f64, f64, f64); 5] =
-    [(1.0, 1.0, 1.0, 0.84), (0.85, 1.2, 0.4, 0.93), (1.1, 0.92, 1.5, 0.78), (0.88, 1.15, 0.8, 0.62), (1.0, 1.0, 0.8, 0.86)];
+/// Glass, Metal, Ink, Clay, Custom, high contrast: speed, damping, stretch, and how far a click squashes it.
+const WEIGHT: [(f64, f64, f64, f64); 6] = [
+    (1.0, 1.0, 1.0, 0.84),
+    (0.85, 1.2, 0.4, 0.93),
+    (1.1, 0.92, 1.5, 0.78),
+    (0.88, 1.15, 0.8, 0.62),
+    (0.88, 1.15, 0.8, 0.62),
+    (1.0, 1.0, 0.8, 0.86),
+];
 
 /// The fastest a spring may be: in 2 ms steps anything stiffer would shake itself apart.
 const STIFFEST: f64 = 300.0;
@@ -265,7 +271,7 @@ mod tests {
     #[test]
     fn every_feel_and_material_lands_on_the_real_cursor_and_sleeps() {
         for f in 0..3 {
-            for m in 0..5 {
+            for m in 0..6 {
                 for hz in [30.0, 60.0, 144.0, 360.0] {
                     let (g, _) = flick(&feel(f, m, true, 1.0), 1.0 / hz);
                     assert!((g.x.x - 400.0).abs() < 0.05, "feel {f} material {m} at {hz} Hz: {}", g.x.x);
