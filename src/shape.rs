@@ -187,7 +187,8 @@ pub struct Shades {
 pub fn shades(tint: u32) -> Shades {
     let body = rgba((tint >> 16) as u8, (tint >> 8) as u8, tint as u8, 1.0);
     let (black, white) = (rgba(0, 0, 0, 1.0), rgba(255, 255, 255, 1.0));
-    let deep = body.red() * 0.299 + body.green() * 0.587 + body.blue() * 0.114 < 0.22;
+    let [r, g, b] = [16, 8, 0].map(|shift| (tint >> shift) & 255);
+    let deep = r * 299 + g * 587 + b * 114 < 71_400; // 0.28 of full brightness, the same in ui/panel.html
     let line = if deep { mix(body, white, 0.65) } else { mix(body, black, 0.55) };
     Shades { light: mix(body, white, 0.65), body, shade: mix(body, black, 0.2), line, deep }
 }
@@ -652,7 +653,7 @@ mod tests {
     fn custom_clay_has_the_chosen_colour_and_its_signs_always_show() {
         let light = |c: Color| c.red() * 0.299 + c.green() * 0.587 + c.blue() * 0.114;
         let mut artist = Artist::new();
-        for tint in [0x44FF44, 0x000000, 0xFFFFFF, 0xFF0000, 0x0000FF, 0x800080, 0x808080] {
+        for tint in [0x44FF44, 0x000000, 0xFFFFFF, 0xFF0000, 0x0000FF, 0x800080, 0x808080, 0x3A3A3A] {
             let s = shades(tint);
             assert!((light(s.line) - light(s.body)).abs() > 0.15, "the line is lost on {tint:06X}");
             let mut g = Glide::new(0.0, 0.0);
