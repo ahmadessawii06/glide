@@ -505,9 +505,11 @@ unsafe fn run() {
             let tint = get(settings::COLOR);
             let bend_wanted = material == GLASS && is(settings::BEND);
             let still = is(settings::SHARE);
-            // recordings see us, screenshots do not. Nor do recordings when a picture stands in or the glass
-            // would otherwise bend itself
-            let out = snip.step(now) || still || bend_wanted && !eye.clean();
+            // Recordings see us. They do not when a picture stands in, or where the glass could never bend without
+            // seeing itself. Nowhere else, because NVIDIA's recorder refuses to work while any window asks for this
+            let out = still || bend_wanted && eye.blind();
+            // for a screenshot the normal cursor comes back, which Windows leaves out
+            let snipping = snip.step(now);
             if bending.map(|b: (bool, bool)| b.0) != Some(out) {
                 let ok = [&fx_window, &tag_window, &cursor, &dot_window].map(|w| w.leave_out_of_captures(out));
                 bending = Some((out, ok == [true; 4]));
@@ -527,15 +529,13 @@ unsafe fn run() {
             let gone = info.flags == 0 || info.hCursor.is_null();
             let clicks = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|k| GetAsyncKeyState(k as i32) as u16);
             let shape = if gone { shape } else { grip.step(shape, clicks[0] & 0x8000 != 0) };
-            // hidden because of typing: stay as long as there is a badge to show, or one may come with the next key
-            let hands = sense::Hands::now();
-            let badge = !parts.is_empty() || is(settings::TYPING) && hands.typed_lately();
-            let shape = kept.step(shape, gone, &hands, now).filter(|_| !gone || badge);
+            let held = clicks.iter().any(|c| c & 0x8000 != 0);
+            let shape = kept.step(shape, gone, &sense::Hands::now(), (at.x, at.y), held, now);
             let showing = gone || info.flags == CURSOR_SHOWING;
-            let shape = shape.filter(|_| is(settings::ON) && readable && showing && place == Place::Desktop && !asked);
+            let shape = shape.filter(|_| is(settings::ON) && readable && showing && place == Place::Desktop && !asked && !snipping);
             // recorders draw Windows' own cursor even while it is hidden, so while we draw it wears something else
             // and so it does over Windows' own menus, where we cannot draw
-            let stand_in = readable && place == Place::Above && is(settings::ON) && !asked;
+            let stand_in = readable && place == Place::Above && is(settings::ON) && !asked && !snipping;
             // not while sharing: the menu would stay in the picture afterwards
             let menu_bend = stand_in && bend_wanted && !still;
             // without any delay to draw we can be the Windows cursor itself, wherever Windows leaves its size alone
@@ -563,7 +563,7 @@ unsafe fn run() {
             } else if shape.is_none()
                 && !stand_in
                 && worn.is_some()
-                && (asked || !readable || place != Place::Desktop || known.iter().any(|k| k.0 == info.hCursor))
+                && (asked || snipping || !readable || place != Place::Desktop || known.iter().any(|k| k.0 == info.hCursor))
             {
                 // off the desktop we never draw, so there the cursors go back even if this one is not a Windows one.
                 // Administrator prompts share these cursors, and would have none while ours are blank
@@ -624,7 +624,6 @@ unsafe fn run() {
                 last = now;
                 (stirred.0, swell, fade) = (now, 0.0, 1.0);
             }
-            let held = clicks.iter().any(|c| c & 0x8000 != 0);
             let clicked = clicks.iter().any(|c| c & 1 != 0);
             let shaking = shake.step(at.x as f64, g.speed, held, now) && is(settings::SHAKE) && !calm;
             let size = if shaking { (chosen * 3.1).min(4.0) } else { chosen };

@@ -58,11 +58,6 @@ impl Hands {
     fn keys(&self) -> bool {
         !self.deaf && self.input.wrapping_sub(self.mouse) as i32 > 50
     }
-
-    /// As long as the Typing badge would stay after the last key, and a little more so that it goes first.
-    pub fn typed_lately(&self) -> bool {
-        self.keys() && self.tick.wrapping_sub(self.input) < 1400
-    }
 }
 
 /// Typing is a few keys in a row, not one shortcut.
@@ -75,7 +70,8 @@ struct Typing {
 
 impl Typing {
     fn step(&mut self, hands: &Hands, shortcut: bool, now: f64) -> bool {
-        if now - self.last > 1.2 {
+        // once it shows it waits longer, or it would come and go with every letter of someone who types slowly
+        if now - self.last > if self.strokes >= 3 { 2.5 } else { 1.2 } {
             self.strokes = 0;
         }
         if hands.input != self.seen {
@@ -88,30 +84,38 @@ impl Typing {
     }
 }
 
-/// Browsers and editors hide the mouse cursor while you type, which would take the badges away just then.
-/// This remembers the cursor until the mouse moves. Games hide it while the mouse is in use, so they are left alone.
+/// Browsers and editors hide the mouse cursor while you type, and some show it again after every letter, so it would
+/// blink. This keeps the cursor until the mouse moves. Games hide it while the mouse is in use, so they are left alone.
 #[derive(Default)]
 pub struct Kept {
     was: Option<usize>,
     shape: Option<usize>,
     mouse: u32,
     drop_at: Option<f64>,
+    /// When the last key was pressed, and where the cursor was.
+    typed: Option<(f64, (i32, i32))>,
 }
 
 impl Kept {
-    pub fn step(&mut self, shape: Option<usize>, gone: bool, hands: &Hands, now: f64) -> Option<usize> {
+    /// `held` while a mouse button is down.
+    pub fn step(&mut self, shape: Option<usize>, gone: bool, hands: &Hands, at: (i32, i32), held: bool, now: f64) -> Option<usize> {
+        if hands.keys() && hands.tick.wrapping_sub(hands.input) < 400 {
+            (self.typed, self.mouse, self.drop_at) = (Some((now, at)), hands.mouse, None);
+        }
         if !gone {
-            *self = Kept { was: shape, ..Kept::default() };
+            *self = Kept { was: shape, typed: self.typed, ..Kept::default() };
             return shape;
         }
+        // typing shakes the desk, and a mouse that only trembles is not in use
+        let typing = self.typed.is_some_and(|(t, (x, y))| now - t < 1.5 && !held && (at.0 - x).abs() + (at.1 - y).abs() <= 3);
         if let Some(was) = self.was.take()
-            && hands.keys()
-            && hands.tick.wrapping_sub(hands.input) < 400
+            && typing
         {
             (self.shape, self.mouse) = (Some(was), hands.mouse);
         }
         // normally the app shows its cursor again as soon as the mouse moves; if it does not, let go
-        if hands.mouse != self.mouse && now > *self.drop_at.get_or_insert(now + 0.2) {
+        let moving = hands.mouse != self.mouse && hands.tick.wrapping_sub(hands.mouse) < 100;
+        if held || moving && now > *self.drop_at.get_or_insert(now + 0.2) {
             self.shape = None;
         }
         self.shape
@@ -138,6 +142,7 @@ impl Grip {
 #[derive(Default)]
 pub struct Snip {
     until: f64,
+    win: Option<f64>,
     front: isize,
     tool: bool,
 }
@@ -149,8 +154,11 @@ impl Snip {
         // Win+Shift is held before the S, which is time enough. The lowest bit remembers a quick press.
         if unsafe { GetAsyncKeyState(VK_SNAPSHOT as i32) } != 0 || win && down(VK_SHIFT) {
             self.until = now + 2.0;
-        } else if win {
-            self.until = self.until.max(now + 0.3); // Win+PrtScn
+        }
+        // Win+PrtScn: the key is held a little before. Only tapped, it opens the Start menu and nothing has to hide
+        self.win = if win { self.win.or(Some(now)) } else { None };
+        if self.win.is_some_and(|t| now - t > 0.15) {
+            self.until = self.until.max(now + 0.3);
         }
         let front = unsafe { GetForegroundWindow() };
         if front as isize != self.front {
@@ -779,25 +787,47 @@ mod tests {
         assert!(!run(false, |i| i - 8).contains(&true)); // the mouse
         let mut t = Typing { seen: 9000, strokes: 5, last: 1.0 };
         assert!(t.step(&hands(9000, 5000), false, 2.0));
-        assert!(!t.step(&hands(9000, 5000), false, 2.3)); // stopped
+        assert!(t.step(&hands(9000, 5000), false, 3.3), "slow typing does not make it blink");
+        assert!(!t.step(&hands(9000, 5000), false, 3.6)); // stopped
         // over Task Manager the mouse is silent, and moving it is not typing
         let mut t = Typing::default();
         assert!(!(1..=6).any(|i| t.step(&Hands { deaf: true, ..hands(9000 + i * 150, 5000) }, false, i as f64 * 0.15)));
     }
 
     #[test]
-    fn badges_stay_when_typing_hides_the_cursor_but_not_in_games() {
+    fn the_cursor_stays_when_typing_hides_it_but_not_in_games() {
         let mut k = Kept::default();
         let h = |input, mouse| Hands { input, mouse, tick: input + 20, deaf: false };
-        assert_eq!(k.step(Some(2), false, &h(9000, 8000), 1.0), Some(2));
-        assert_eq!(k.step(None, true, &h(9000, 8000), 1.1), Some(2)); // hidden by a key
-        assert!(h(9000, 8000).typed_lately() && !h(9000, 9000).typed_lately());
-        assert!(!Hands { tick: 10500, ..h(9000, 8000) }.typed_lately()); // typing stopped, so the app may hide it
-        assert_eq!(k.step(None, true, &h(9500, 8000), 9.0), Some(2));
-        assert_eq!(k.step(None, true, &h(9900, 9900), 9.1), Some(2)); // the mouse moves: a moment for the app
-        assert_eq!(k.step(None, true, &h(9950, 9950), 9.4), None); // and it stays hidden
-        assert_eq!(k.step(Some(1), false, &h(9990, 9990), 9.5), Some(1));
-        assert_eq!(k.step(None, true, &h(9999, 9995), 9.6), None); // hidden while the mouse is in use
+        let (at, far) = ((50, 50), (90, 50));
+        assert_eq!(k.step(Some(2), false, &h(9000, 8000), at, false, 1.0), Some(2));
+        assert_eq!(k.step(None, true, &h(9000, 8000), at, false, 1.1), Some(2)); // hidden by a key
+        assert_eq!(k.step(None, true, &Hands { tick: 15000, ..h(9000, 8000) }, at, false, 7.0), Some(2)); // a long pause
+        assert_eq!(k.step(None, true, &h(15500, 8000), at, false, 9.0), Some(2));
+        assert_eq!(k.step(None, true, &h(15900, 15900), at, false, 9.1), Some(2)); // the mouse moves: a moment for the app
+        assert_eq!(k.step(None, true, &h(15950, 15950), far, false, 9.4), None); // and it stays hidden
+        assert_eq!(k.step(Some(1), false, &h(15990, 15990), far, false, 9.5), Some(1));
+        assert_eq!(k.step(None, true, &h(15999, 15995), far, false, 9.6), None); // hidden while the mouse is in use
+    }
+
+    /// The app shows its cursor after a letter and hides it with the next, while the mouse trembles on the desk.
+    #[test]
+    fn the_cursor_never_blinks_while_typing() {
+        let mut k = Kept::default();
+        let hands = |input, mouse, tick| Hands { input, mouse, tick, deaf: false };
+        k.step(Some(2), false, &hands(8000, 8000, 8900), (50, 50), false, 0.0);
+        for n in 0..40u32 {
+            let (key, now) = (9000 + n * 200, n as f64 * 0.2);
+            // the key, then 10 ms later the mouse moves by a pixel
+            assert_eq!(k.step(None, true, &hands(key, key - 190, key), (50, 50), false, now), Some(2), "letter {n}");
+            let shaken = hands(key + 10, key + 10, key + 16);
+            assert_eq!(k.step(None, true, &shaken, (51, 50), false, now + 0.016), Some(2), "letter {n}, shaken");
+            if n % 2 == 0 {
+                assert_eq!(k.step(Some(2), false, &shaken, (51, 50), false, now + 0.03), Some(2));
+                assert_eq!(k.step(None, true, &shaken, (51, 50), false, now + 0.05), Some(2), "letter {n}, hidden again");
+            }
+        }
+        // looking around in a game with a button held
+        assert_eq!(k.step(None, true, &hands(17000, 17000, 17000), (51, 50), true, 8.0), None);
     }
 
     #[test]

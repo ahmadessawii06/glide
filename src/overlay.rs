@@ -142,6 +142,8 @@ struct Shared {
     shot: Mutex<Arc<Behind>>,
     /// The picture is without our own windows, although recorders can see them.
     clean: AtomicBool,
+    /// The magnifier was asked and has never given a real picture on this computer.
+    blind: AtomicBool,
     /// Goes up whenever the picture is a different one.
     serial: AtomicU32,
 }
@@ -159,6 +161,7 @@ impl Eye {
             asked,
             shot: Default::default(),
             clean: AtomicBool::new(false),
+            blind: AtomicBool::new(false),
             serial: AtomicU32::new(0),
         });
         // window handles may be used from any thread, but only numbers may travel there
@@ -194,6 +197,10 @@ impl Eye {
 
     pub fn clean(&self) -> bool {
         self.0.clean.load(Relaxed)
+    }
+
+    pub fn blind(&self) -> bool {
+        self.0.blind.load(Relaxed)
     }
 
     pub fn close(&self) {
@@ -315,6 +322,7 @@ unsafe fn watch(s: &Shared, ours: [HWND; 4]) {
                     retry = Instant::now() + Duration::from_secs(3);
                 }
                 s.clean.store(clear.is_some(), Relaxed);
+                s.blind.store(!trusted, Relaxed);
                 clear.unwrap_or_else(|| grab(&mut canvas, area))
             };
             let same = (shot.x, shot.y, shot.w, shot.h) == (last.x, last.y, last.w, last.h) && shot.px == last.px;
