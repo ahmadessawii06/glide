@@ -10,6 +10,8 @@ mod sense;
 mod settings;
 mod shape;
 mod text;
+#[allow(dead_code)] // the panel uses the rest
+mod words;
 
 use fx::{Effects, Scene, Tag, TagInput};
 use glide::{Glide, Input, Shake, breath, feel};
@@ -37,6 +39,7 @@ use windows_sys::Win32::UI::Magnification::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::w;
+use words::{wide, word};
 
 const TRAY: u32 = WM_APP + 1;
 /// Sent by the settings window: something was saved, and start focus time for so many seconds (0 stops it).
@@ -286,8 +289,7 @@ fn hear_hands(hwnd: HWND) -> bool {
 }
 
 fn sorry() {
-    let text = w!("Glide could not start safely, so your normal cursor was left alone.");
-    unsafe { MessageBoxW(null_mut(), text, w!("Glide"), MB_ICONWARNING) };
+    unsafe { MessageBoxW(null_mut(), wide("sorry_start").as_ptr(), w!("Glide"), MB_ICONWARNING) };
 }
 
 fn open_settings() {
@@ -1043,15 +1045,15 @@ unsafe fn tray(hwnd: HWND, what: NOTIFY_ICON_MESSAGE) {
         n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         n.uCallbackMessage = TRAY;
         n.hIcon = ICON.load(Relaxed) as HICON;
-        for (to, from) in n.szTip.iter_mut().zip("Glide (click for settings)".encode_utf16()) {
+        for (to, from) in n.szTip.iter_mut().zip(word("tip").encode_utf16()) {
             *to = from;
         }
         if what == NIM_MODIFY {
             n.uFlags |= NIF_INFO;
-            for (to, from) in n.szInfoTitle.iter_mut().zip("A new Glide is ready".encode_utf16()) {
+            for (to, from) in n.szInfoTitle.iter_mut().zip(word("news_title").encode_utf16()) {
                 *to = from;
             }
-            for (to, from) in n.szInfo.iter_mut().zip("Click here, then press Update. Your settings stay.".encode_utf16()) {
+            for (to, from) in n.szInfo.iter_mut().zip(word("news_text").encode_utf16()) {
                 *to = from;
             }
         }
@@ -1065,23 +1067,23 @@ unsafe fn menu(hwnd: HWND) {
         let tick = |on: bool| if on { MF_CHECKED } else { 0 };
         let line = |m| AppendMenuW(m, MF_SEPARATOR, 0, null());
         // names the shortcut only when it works
-        let label = |name: &str, id: u32, keys: &str| -> Vec<u16> {
+        let label = |name: &'static str, id: u32, keys: &str| -> Vec<u16> {
             let keys = if TAKEN.load(Relaxed) & 1 << id != 0 { keys } else { "" };
-            format!("{name}\t{keys}\0").encode_utf16().collect()
+            format!("{}\t{keys}\0", word(name)).encode_utf16().collect()
         };
-        AppendMenuW(m, 0, SETTINGS, w!("Settings"));
+        AppendMenuW(m, 0, SETTINGS, wide("settings").as_ptr());
         SetMenuDefaultItem(m, SETTINGS as u32, 0);
-        AppendMenuW(m, tick(is(settings::ON)), TOGGLE, label("Glide cursor", 1, "Ctrl+Alt+G").as_ptr());
-        let focus = if FOCUS_END.load(Relaxed) == 0 { "Start focus time" } else { "Stop focus time" };
+        AppendMenuW(m, tick(is(settings::ON)), TOGGLE, label("glide_cursor", 1, "Ctrl+Alt+G").as_ptr());
+        let focus = if FOCUS_END.load(Relaxed) == 0 { "menu_focus_start" } else { "menu_focus_stop" };
         AppendMenuW(m, 0, FOCUS_ITEM, label(focus, 4, "Ctrl+Alt+F").as_ptr());
         line(m);
-        for (i, name) in [w!("Glass"), w!("Metal"), w!("Ink"), w!("Clay"), w!("Custom")].into_iter().enumerate() {
-            AppendMenuW(m, tick(!is(settings::CONTRAST) && get(settings::MATERIAL) as usize == i), MATERIAL + i, name);
+        for (i, name) in ["glass", "metal", "ink", "clay", "custom"].into_iter().enumerate() {
+            AppendMenuW(m, tick(!is(settings::CONTRAST) && get(settings::MATERIAL) as usize == i), MATERIAL + i, wide(name).as_ptr());
         }
-        AppendMenuW(m, tick(is(settings::CONTRAST)), CONTRAST_ITEM, w!("High contrast"));
+        AppendMenuW(m, tick(is(settings::CONTRAST)), CONTRAST_ITEM, wide("contrast").as_ptr());
         line(m);
-        for (i, name) in [w!("Crisp"), w!("Smooth"), w!("Liquid")].into_iter().enumerate() {
-            AppendMenuW(m, tick(get(settings::FEEL) as usize == i), FEEL + i, name);
+        for (i, name) in ["crisp", "smooth", "liquid"].into_iter().enumerate() {
+            AppendMenuW(m, tick(get(settings::FEEL) as usize == i), FEEL + i, wide(name).as_ptr());
         }
         line(m);
         let sizes = CreatePopupMenu();
@@ -1090,9 +1092,9 @@ unsafe fn menu(hwnd: HWND) {
             AppendMenuW(sizes, tick(get(settings::SIZE) == percent), PERCENT + percent as usize, name.as_ptr());
         }
         // the parent menu owns this one and destroys it too
-        AppendMenuW(m, MF_POPUP, sizes as usize, label("Size", 2, "Ctrl+Alt+Plus / Minus").as_ptr());
+        AppendMenuW(m, MF_POPUP, sizes as usize, label("size", 2, word("menu_size_keys")).as_ptr());
         line(m);
-        AppendMenuW(m, 0, QUIT, w!("Quit"));
+        AppendMenuW(m, 0, QUIT, wide("quit").as_ptr());
         let mut at = POINT { x: 0, y: 0 };
         GetCursorPos(&mut at);
         SetForegroundWindow(hwnd); // or the menu would not close when clicking elsewhere

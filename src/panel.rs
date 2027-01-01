@@ -5,6 +5,8 @@
 #[allow(dead_code)] // the cursor uses the rest
 mod settings;
 mod update;
+#[allow(dead_code)] // the cursor uses the rest
+mod words;
 
 use settings::{KEYS, get, is};
 use std::borrow::Cow;
@@ -219,6 +221,7 @@ fn page(window: &Window, big: bool, context: &mut WebContext, mail: Mail, pictur
                     (kind, Cow::Owned(html.into_bytes()))
                 }
                 Some((kind, bytes)) => (kind, Cow::Borrowed(bytes)),
+                None if path == "/words.js" => ("text/javascript; charset=utf-8", Cow::Owned(words::script().into_bytes())),
                 None if path == "/behind" => ("image/bmp", Cow::Owned(picture.lock().unwrap().clone())),
                 None => return Response::builder().status(404).body(Cow::Borrowed(&[][..])).unwrap_or_default(),
             };
@@ -313,10 +316,7 @@ fn handle(window: &Window, what: &str) {
 }
 
 fn no_webview() {
-    let sorry = w!(
-        "The Glide window needs Microsoft Edge WebView2, which is missing on this PC. Glide itself still works: right-click its icon near the clock."
-    );
-    unsafe { MessageBoxW(null_mut(), sorry, w!("Glide"), MB_ICONWARNING) };
+    unsafe { MessageBoxW(null_mut(), words::wide("sorry_webview").as_ptr(), w!("Glide"), MB_ICONWARNING) };
 }
 
 fn main() {
