@@ -266,6 +266,24 @@ unsafe extern "system" fn seen(
 struct Lens {
     hwnd: HWND,
     side: i32,
+    /// The last picture, with its corner measured from the block it was cut from, and where that block was.
+    last: (Behind, (i32, i32)),
+}
+
+/// Asked twice within one frame of the screen, the magnifier gives its last picture again, although that was of another
+/// place. Then both are the same wherever they overlap. In an even area that says nothing, and does no harm either.
+fn is_old(new: &Behind, last: &Behind) -> bool {
+    let (x, y) = (new.x.max(last.x), new.y.max(last.y));
+    let (x1, y1) = ((new.x + new.w).min(last.x + last.w), (new.y + new.h).min(last.y + last.h));
+    if x1 <= x || y1 <= y {
+        return false;
+    }
+    let row = |b: &Behind, line: i32| {
+        let from = ((line - b.y) * b.w + x - b.x) as usize;
+        from..from + (x1 - x) as usize
+    };
+    let first = new.px[row(new, y).start];
+    (y..y1).all(|n| new.px[row(new, n)] == last.px[row(last, n)]) && (y..y1).any(|n| new.px[row(new, n)].iter().any(|p| *p != first))
 }
 
 unsafe fn magnifier(mut ours: [HWND; 4], side: i32) -> Option<Lens> {
@@ -281,7 +299,7 @@ unsafe fn magnifier(mut ours: [HWND; 4], side: i32) -> Option<Lens> {
         if !ready {
             DestroyWindow(host); // takes the lens with it
         }
-        ready.then_some(Lens { hwnd: lens, side })
+        ready.then_some(Lens { hwnd: lens, side, last: Default::default() })
     }
 }
 
@@ -384,16 +402,26 @@ unsafe fn look_through(lenses: &mut Vec<Lens>, mut ours: [HWND; 4], (x, y, w, h)
         if !lenses.iter().any(|l| l.side == side) {
             lenses.push(magnifier(ours, side)?);
         }
-        let lens = lenses.iter().find(|l| l.side == side)?;
+        let lens = lenses.iter_mut().find(|l| l.side == side)?;
         // slide the block so that it stays on the desktop
         let (bx, by) = (x.min(left + wide - side).max(left), y.min(top + tall - side).max(top));
         *PIECE.lock().unwrap() = [x - bx, y - by, w, h].map(|v| v as usize);
-        *SEEN.lock().unwrap() = None;
         // hiding the normal cursor makes Windows forget this list, so say it every time
         MagSetWindowFilterList(lens.hwnd, MW_FILTERMODE_EXCLUDE, ours.len() as i32, ours.as_mut_ptr());
-        MagSetWindowSource(lens.hwnd, RECT { left: bx, top: by, right: bx + side, bottom: by + side });
-        let shot = SEEN.lock().unwrap().take()?;
-        Some(Behind { x, y, ..shot })
+        let mut tries = 0;
+        let shot = loop {
+            *SEEN.lock().unwrap() = None;
+            MagSetWindowSource(lens.hwnd, RECT { left: bx, top: by, right: bx + side, bottom: by + side });
+            let shot = Behind { x: x - bx, y: y - by, ..SEEN.lock().unwrap().take()? };
+            tries += 1;
+            // the next one is new. More than that only in case some screen is even faster
+            if tries == 3 || lens.last.1 == (bx, by) || !is_old(&shot, &lens.last.0) {
+                break shot;
+            }
+        };
+        let px = shot.px.clone();
+        lens.last = (shot, (bx, by));
+        Some(Behind { x, y, w, h, px })
     }
 }
 
@@ -434,6 +462,7 @@ mod tests {
             looking_around_wildly_is_safe(&eye);
             wider_than_the_screen_is_safe(&eye);
             a_new_area_is_read_at_once(&eye);
+            every_picture_is_of_the_place_it_names(&eye);
             assert_ne!(MagShowSystemCursor(0), 0);
             assert_ne!(MagShowSystemCursor(1), 0);
             let (x, y, n) = (300, 300, 200);
@@ -510,6 +539,54 @@ mod tests {
         took.sort();
         println!("a new area is there after {} ms, at worst {}", took[7], took[14]);
         assert!(took[7] < 16, "{took:?}");
+    }
+
+    /// The glass jumps about when it is given the picture of another place (#30).
+    fn every_picture_is_of_the_place_it_names(eye: &Eye) {
+        // every place has a colour of its own: x in red and blue, y in green
+        let mut paper = unsafe { Overlay::new(w!("Static"), null(), null_mut()) };
+        unsafe {
+            paper.paint(0, 0, 1400, 500, |p| {
+                let wide = p.width() as usize;
+                for (i, c) in p.pixels_mut().iter_mut().enumerate() {
+                    let (x, y) = (i % wide, i / wide);
+                    let [r, g, b] = [x / 16 * 2, y / 16 * 4, x % 16 * 16].map(|v| v as u8);
+                    *c = tiny_skia::PremultipliedColorU8::from_rgba(r, g, b, 255).unwrap();
+                }
+            });
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        let (mut wrong, mut seen, mut serial) = (0, 0, eye.serial());
+        // at the pace of a screen with 144 Hz, from a slow cursor to a fast one
+        for (n, speed) in (0..600).map(|n| (n, [1.5f32, 4.0, 16.0][n as usize / 200])) {
+            let x = 100 + ((n % 200) as f32 * speed % 1000.0) as i32 / 16 * 16;
+            eye.look((x, 96, 208, 208), true, 16);
+            std::thread::sleep(Duration::from_millis(7));
+            if std::mem::replace(&mut serial, eye.serial()) != serial {
+                let shot = eye.latest();
+                let p = shot.px[0];
+                let is = ((p >> 16 & 255) / 2 * 16 + (p & 255) / 16) as i32;
+                (seen, wrong) = (seen + 1, wrong + ((is - shot.x).abs() > 1) as u32);
+            }
+        }
+        unsafe { paper.hide() };
+        println!("{wrong} of {seen} pictures were of another place");
+        assert!(seen > 50 && wrong * 100 <= seen, "the glass would jump");
+    }
+
+    #[test]
+    fn a_picture_of_another_place_is_noticed() {
+        let of = |x: i32, y: i32, w: i32, place: i32| {
+            let px = (0..w * 20).map(|i| ((x + i % w + place) * 7 + (y + i / w) * 1000) as u32).collect();
+            Behind { x, y, w, h: 20, px }
+        };
+        assert!(is_old(&of(0, 0, 30, 0), &of(0, 0, 30, 0)));
+        assert!(is_old(&of(4, 2, 30, 0), &of(0, 0, 50, 0)), "also when another piece is cut out of it");
+        assert!(!is_old(&of(0, 0, 30, 16), &of(0, 0, 30, 0)));
+        assert!(!is_old(&of(40, 0, 30, 0), &of(0, 0, 30, 0)), "nothing to compare");
+        let even = || Behind { x: 0, y: 0, w: 9, h: 9, px: vec![5; 81] };
+        assert!(!is_old(&even(), &even()));
+        assert!(!is_old(&even(), &Behind::default()));
     }
 
     #[test]
