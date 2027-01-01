@@ -20,7 +20,7 @@ h1,h2,p{margin:0}
 ::-webkit-scrollbar{width:8px}
 ::-webkit-scrollbar-button{display:none}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:none}
-::-webkit-scrollbar-thumb{min-height:44px;border-radius:4px;border-left:2px solid transparent;background:var(--off) padding-box}
+::-webkit-scrollbar-thumb{min-height:44px;border-radius:4px;border-inline-start:2px solid transparent;background:var(--off) padding-box}
 ::-webkit-scrollbar-thumb:hover{background-color:var(--soft)}
 ::-webkit-scrollbar-thumb:active{background-color:var(--ink)}
 
@@ -93,7 +93,7 @@ input[type=checkbox]:checked::after{transform:translateX(calc(18px*var(--way)));
 .stage p{position:absolute;left:0;right:0;bottom:22px;text-align:center;font-weight:600;transition:opacity .4s}
 .side{display:grid;grid-template-rows:auto 1fr;gap:12px;padding-block:4px 0;padding-inline:6px 14px;min-height:0}
 .pages{position:relative;min-height:0}
-.page{position:absolute;inset:0 -8px 0 0;overflow:hidden auto;scrollbar-gutter:stable;display:grid;gap:12px;align-content:start;padding-bottom:16px;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .16s,transform .35s var(--ease),visibility 0s .16s}
+.page{position:absolute;inset:0;inset-inline-end:-8px;overflow:hidden auto;scrollbar-gutter:stable;display:grid;gap:12px;align-content:start;padding-bottom:16px;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .16s,transform .35s var(--ease),visibility 0s .16s}
 .page.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
 
 /* loading: the curve draws itself, the arrow glides along it and lands */
@@ -207,7 +207,8 @@ const speak=()=>{Object.assign(document.documentElement,{lang:CODE,dir:WAY});
  all('[data-title]').forEach(e=>e.title=t(e.dataset.title));
  all('[data-pick]').forEach(b=>all('button',b).forEach((x,i)=>x.lastChild.data=t(NAMES[b.dataset.pick][i])));
  if(heard)news(heard)};
-const learn=()=>{const s=document.createElement('script');s.src='/words.js?'+performance.now();s.onload=()=>{s.remove();speak();sync()};document.head.append(s)};
+/* whoever changes their mind before the words are here gets the other ones */
+const learn=()=>{const s=document.createElement('script');s.src='/words.js?'+performance.now();s.onload=()=>{s.remove();if(st.language!==LANGUAGE)return learn();speak();sync()};document.head.append(s)};
 const send=m=>window.ipc?.postMessage(m);
 const st={running:1,startup:0,left:0,on:1,feel:1,material:0,size:100,stretch:1,tail:1,clicks:1,shake:1,sound:0,mic:1,caps:1,lang:1,copied:1,focus:25,bend:1,scroll:1,updates:1,share:0,strength:100,breathe:1,video:1,look:0,typing:1,contrast:0,dot:0,keys:1,key_glide:1,key_size:1,key_focus:1,key_mic:1,instant:0,color:0xc1dcc1,drops:0,language:LANGUAGE,dark:+(document.documentElement.dataset.theme==='dark'),tab:0,version:''};
 const NAMES={material:['glass','metal','ink','clay','custom'],feel:['crisp','smooth','liquid'],mic:['mic_off','mic_muted','mic_always'],look:['look_windows','look_light','look_dark'],language:['english','arabic'],share:['share_screen','share_window'],tab:['page_cursor','page_motion','page_badges','page_app']};

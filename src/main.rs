@@ -71,6 +71,8 @@ static UNDRESSED: AtomicBool = AtomicBool::new(false);
 static SHADED: AtomicBool = AtomicBool::new(false);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 static ICON: AtomicIsize = AtomicIsize::new(0);
+/// The language of its tip.
+static TIP: AtomicU32 = AtomicU32::new(0);
 /// When focus time ends, in milliseconds since Windows started (0 when off), and how long it is in total.
 static FOCUS_END: AtomicU64 = AtomicU64::new(0);
 static FOCUS_LEN: AtomicU64 = AtomicU64::new(1);
@@ -289,6 +291,7 @@ fn hear_hands(hwnd: HWND) -> bool {
 }
 
 fn sorry() {
+    settings::load(); // for the language, because this can come before anything else
     unsafe { MessageBoxW(null_mut(), wide("sorry_start").as_ptr(), w!("Glide"), MB_ICONWARNING | words::box_side()) };
 }
 
@@ -1045,6 +1048,7 @@ unsafe fn tray(hwnd: HWND, what: NOTIFY_ICON_MESSAGE, news: bool) {
         n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         n.uCallbackMessage = TRAY;
         n.hIcon = ICON.load(Relaxed) as HICON;
+        TIP.store(get(settings::LANGUAGE), Relaxed);
         for (to, from) in n.szTip.iter_mut().zip(word("tip").encode_utf16()) {
             *to = from;
         }
@@ -1137,10 +1141,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 return DefWindowProcW(hwnd, msg, wp, lp); // it frees the input
             }
             RELOAD => {
-                let before = get(settings::LANGUAGE);
                 settings::load();
-                if get(settings::LANGUAGE) != before {
-                    tray(hwnd, NIM_MODIFY, false); // its tip has words too
+                if get(settings::LANGUAGE) != TIP.load(Relaxed) {
+                    tray(hwnd, NIM_MODIFY, false);
                 }
             }
             FOCUS => focus(hwnd, (wp as u64).min(180 * 60)),
