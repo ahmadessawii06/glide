@@ -122,7 +122,7 @@ It should show the same letters and numbers as the `sha256` next to that file on
 <summary><b>Does it show in screenshots, recordings and screen sharing?</b></summary>
 <br>
 
-It shows in recordings and screen sharing, and stays out of screenshots. If you share just one window, choose **One window** in the app window under App. People then see a still Glide cursor, because an app window is recorded without anything on top of it.
+It shows in recordings and screen sharing, and stays out of screenshots. If you share just one window, choose **One window** in the app window under App. People then see a still Glide cursor, because an app window is recorded without anything on top of it. NVIDIA's recorder refuses to start while **One window** is chosen.
 
 </details>
 
