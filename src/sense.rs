@@ -2,6 +2,7 @@
 
 use crate::fx::Part;
 use crate::shape::{ALIAS, CELL, COLUMN, GRAB, HAND, HOLD, OPEN, PAN, PAN_NS, PAN_TO, PAN_WE, ROW, ZOOM_IN, ZOOM_OUT};
+use crate::words::word;
 use crate::{mic, settings};
 use std::ptr::null_mut;
 use std::sync::OnceLock;
@@ -204,11 +205,11 @@ impl News {
             _ => None,
         };
         let all = [
-            (now < self.done_until, None, "Focus done"),
-            (now < self.copied_until && settings::is(settings::COPIED), None, "Copied"),
-            (mic.is_some(), mic, if mic == Some(true) { "Muted" } else { "Live" }),
-            (typing && settings::is(settings::TYPING), None, "Typing"),
-            (caps && settings::is(settings::CAPS), None, "Caps"),
+            (now < self.done_until, None, word("badge_done")),
+            (now < self.copied_until && settings::is(settings::COPIED), None, word("badge_copied")),
+            (mic.is_some(), mic, word(if mic == Some(true) { "badge_muted" } else { "badge_live" })),
+            (typing && settings::is(settings::TYPING), None, word("badge_typing")),
+            (caps && settings::is(settings::CAPS), None, word("badge_caps")),
             (now < self.language_until && settings::is(settings::LANG), None, &self.language),
         ];
         all.into_iter().filter(|p| p.0).map(|p| (p.1, p.2.to_string())).collect()

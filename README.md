@@ -178,6 +178,7 @@ The installer appears in `release/`. For the programs alone, Visual Studio's bui
 | `src/sense.rs` | Browser cursors, typing, Caps Lock, language and copy signals, click sounds |
 | `src/settings.rs` | Every setting |
 | `src/panel.rs`, `ui/panel.html` | The panel near the clock and the app window |
+| `src/words.rs`, `ui/words/en.txt` | Everything Glide says |
 | `src/update.rs` | Looking for, checking and installing updates |
 | `examples/art.rs` | Draws the cursor pictures (`cargo run --release --example art`) |
 | `examples/icon.rs` | Draws the app icon |
