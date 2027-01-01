@@ -23,7 +23,7 @@ Your normal cursor jumps. Glide flows, with a soft, springy motion,<br>and your 
 
 Glass bends what is behind it. Badges, click effects and the focus timer always match the material you pick. **Custom** is clay in any colour you like: pick one, or type its code.
 
-<img src="docs/cards.png" width="100%" alt="The cursor in glass, metal, ink and clay">
+<img src="docs/cards.png" width="100%" alt="The cursor in glass, metal, ink, clay and a custom colour">
 
 ### Every cursor glides
 
